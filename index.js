@@ -60,7 +60,7 @@ async function processDeposit(id, action) {
       if (dep.user.referredBy && !dep.user.referralRewardPaid) {
           const pastDeps = await prisma.deposit.findMany({ where: { userId: dep.userId, status: 'APPROVED' } });
           const totalDeps = pastDeps.reduce((sum, d) => sum + d.amountBdt, 0) + dep.amountBdt;
-          if (totalDeps >= 400.0) { // 400 BDT Requirement for 100 BDT Reward
+          if (totalDeps >= 400.0) { 
               const referrer = await prisma.user.findUnique({ where: { refCode: dep.user.referredBy } }); 
               if (referrer) await prisma.user.update({ where: { id: referrer.id }, data: { balanceBdt: { increment: 100.0 } } }); 
               await prisma.user.update({ where: { id: dep.userId }, data: { referralRewardPaid: true } }); 
@@ -89,8 +89,9 @@ app.post('/api/get-pdf', async (req, res) => {
     } catch(e) { res.status(500).json({ error: "Failed to load manuscript." }); }
 });
 
-const emailHeader = `<div style="max-width: 600px; margin: 0 auto; background-color: #0b1121; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;"><div style="background: linear-gradient(135deg, #2563eb, #7c3aed); padding: 30px 20px; text-align: center;"><h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: 900;">NOVA <span style="color: #bfdbfe;">E-LIBRARY</span></h1></div><div style="padding: 40px 30px; color: #e2e8f0;">`;
-const emailFooter = `</div><div style="background-color: #0f172a; padding: 20px; text-align: center; border-top: 1px solid #1e293b;"><p style="color: #64748b; font-size: 12px;">© ${new Date().getFullYear()} NOVA LIBRARY.</p></div></div>`;
+// 🔥 FIXED: GMAIL SAFE EMAIL TEMPLATES (No gradients, simple tables/divs)
+const emailHeader = `<div style="max-width: 600px; margin: 0 auto; background-color: #0b1121; border-radius: 10px; overflow: hidden; border: 1px solid #1e293b; font-family: Arial, sans-serif;"><div style="background-color: #2563eb; padding: 20px; text-align: center;"><h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: bold;">NOVA E-LIBRARY</h1></div><div style="padding: 30px; color: #e2e8f0;">`;
+const emailFooter = `</div><div style="background-color: #0f172a; padding: 15px; text-align: center; border-top: 1px solid #1e293b;"><p style="color: #64748b; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} NOVA LIBRARY.</p></div></div>`;
 
 app.post('/api/register', async (req, res) => {
     try {
@@ -100,10 +101,28 @@ app.post('/api/register', async (req, res) => {
         if (ipCount >= 5) return res.status(400).json({ success: false, error: 'Device limit reached (Max 5).' });
         let referredBy = null;
         if (refCode) { const r = await prisma.user.findUnique({ where: { refCode: refCode.toUpperCase() } }); if (r) { referredBy = r.refCode; await prisma.user.update({ where: { id: r.id }, data: { refCount: { increment: 1 } } }); } }
+        
         const verifyToken = crypto.randomBytes(32).toString('hex');
         await prisma.user.create({ data: { firstName: name, email, password, country, refCode: generateRefCode(), referredBy, ipAddress: ip, verifyToken, isVerified: false } });
-        const verifyLink = `https://${req.get('host')}/api/verify-email/${verifyToken}`;
-        const mailOptions = { from: `"NOVA LIBRARY" <${process.env.EMAIL_USER}>`, to: email, subject: 'Verify Your Identity', html: `${emailHeader}<h2 style="color: #ffffff;">Welcome, ${name}!</h2><p>Please verify your email address.</p><div style="text-align: center; margin: 35px 0;"><a href="${verifyLink}" style="display: inline-block; background: #3b82f6; color: #ffffff; padding: 14px 35px; text-decoration: none; border-radius: 50px; font-weight: bold;">VERIFY ACCOUNT</a></div>${emailFooter}` };
+        
+        const host = req.headers['x-forwarded-host'] || req.get('host');
+        const verifyLink = `https://${host}/api/verify-email/${verifyToken}`;
+        
+        // 🔥 VERY SIMPLE HTML SO GMAIL DOES NOT STRIP THE LINK
+        const mailOptions = { 
+            from: `"NOVA LIBRARY" <${process.env.EMAIL_USER}>`, 
+            to: email, 
+            subject: 'Verify Your Identity', 
+            html: `${emailHeader}
+                  <h2 style="color: #ffffff;">Welcome, ${name}!</h2>
+                  <p>Please verify your email address by clicking the button below:</p>
+                  <div style="text-align: center; margin: 30px 0;">
+                      <a href="${verifyLink}" style="display: inline-block; background-color: #3b82f6; color: #ffffff; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">VERIFY ACCOUNT</a>
+                  </div>
+                  <p style="color: #94a3b8; font-size: 13px;">If the button doesn't work, copy and paste this link into your browser:</p>
+                  <p style="background-color: #1e293b; padding: 10px; border-radius: 5px; word-break: break-all; color: #3b82f6; font-size: 12px;">${verifyLink}</p>
+                  ${emailFooter}` 
+        };
         if(process.env.EMAIL_USER && process.env.EMAIL_PASS) await transporter.sendMail(mailOptions);
         res.json({ success: true, message: 'Check your email to verify account.' });
     } catch(e) { res.status(400).json({ success: false, error: 'Email exists.' }); }
@@ -121,8 +140,24 @@ app.post('/api/forgot-password', async (req, res) => {
     if (!user) return res.json({ success: false, error: 'Email not found.' });
     const resetToken = crypto.randomBytes(32).toString('hex'); const resetCode = Math.floor(100000 + Math.random() * 900000).toString(); const resetExpiry = new Date(Date.now() + 3600000);
     await prisma.user.update({ where: { id: user.id }, data: { resetToken, resetCode, resetExpiry } });
-    const resetLink = `https://${req.get('host')}/reset-password/${resetToken}`;
-    const mailOptions = { from: `"NOVA SECURITY" <${process.env.EMAIL_USER}>`, to: user.email, subject: 'Password Reset', html: `${emailHeader}<h2 style="color: #ef4444;">Password Reset</h2><p>Your 6-digit code is:</p><h1 style="color:#3b82f6;text-align:center;font-size:40px;">${resetCode}</h1><div style="text-align:center;"><a href="${resetLink}" style="display:inline-block;background:#ef4444;color:white;padding:10px 20px;border-radius:10px;text-decoration:none;">RESET VIA LINK</a></div>${emailFooter}` };
+    
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const resetLink = `https://${host}/reset-password/${resetToken}`;
+    
+    const mailOptions = { 
+        from: `"NOVA SECURITY" <${process.env.EMAIL_USER}>`, 
+        to: user.email, 
+        subject: 'Password Reset', 
+        html: `${emailHeader}
+              <h2 style="color: #ef4444;">Password Reset</h2>
+              <p>Your 6-digit code is:</p>
+              <h1 style="color:#3b82f6;text-align:center;font-size:40px;letter-spacing:5px;">${resetCode}</h1>
+              <div style="text-align:center; margin: 30px 0;">
+                  <a href="${resetLink}" style="display:inline-block;background-color:#ef4444;color:white;padding:12px 30px;border-radius:5px;text-decoration:none;font-weight:bold;">RESET VIA LINK</a>
+              </div>
+              <p style="color: #94a3b8; font-size: 13px;">Or copy link: <br><span style="color:#3b82f6;word-break:break-all;">${resetLink}</span></p>
+              ${emailFooter}` 
+    };
     try { await transporter.sendMail(mailOptions); res.json({ success: true }); } catch(e) { res.json({ success: false, error: 'SMTP Error.' }); }
 });
 
