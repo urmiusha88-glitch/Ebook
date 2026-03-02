@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Reader | NOVA E-LIBRARY</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background: #0b1121; color: white; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; overflow-x: hidden; }
+        @media print { body { display: none !important; } }
+        #pdf-render { max-width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.8); pointer-events: none; background: white; margin-top: 100px; margin-bottom: 50px; }
+        .watermark-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9999; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; opacity: 0.08; overflow: hidden; }
+        .wm-text { transform: rotate(-30deg); font-size: 20px; font-weight: 900; color: white; padding: 40px; white-space: nowrap; }
+    </style>
+</head>
+<body oncontextmenu="return false;" oncopy="return false;" oncut="return false;" onpaste="return false;">
+
+    <div class="watermark-container" id="watermarkArea"></div>
+
+    <div class="fixed top-0 w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 p-4 flex justify-between items-center z-50 shadow-lg">
+        <button onclick="window.close()" class="bg-slate-800 hover:bg-red-600 text-white px-4 py-2 rounded-xl font-bold transition-colors text-sm"><i class="fa-solid fa-arrow-left mr-2"></i> Vault</button>
+        <div class="font-black text-blue-500 tracking-widest uppercase hidden sm:block">NOVA SECURE READER</div>
+        <div class="flex gap-4 items-center">
+            <button id="prev-page" class="text-slate-400 hover:text-white transition-colors"><i class="fa-solid fa-circle-chevron-left text-3xl"></i></button>
+            <span class="font-bold text-sm bg-slate-800 px-4 py-1.5 rounded-full"><span id="page-num">1</span> / <span id="page-count">--</span></span>
+            <button id="next-page" class="text-slate-400 hover:text-white transition-colors"><i class="fa-solid fa-circle-chevron-right text-3xl"></i></button>
+        </div>
+    </div>
+
+    <div class="flex justify-center w-full min-h-screen">
+        <canvas id="pdf-render"></canvas>
+    </div>
+
+    <script>
+        document.onkeydown = function(e) { if(e.keyCode == 123 || (e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) || (e.ctrlKey && e.shiftKey && e.keyCode == 'C'.charCodeAt(0)) || (e.ctrlKey && e.keyCode == 'P'.charCodeAt(0))) { return false; } }
+
+        const urlParams = new URLSearchParams(window.location.search); const productId = urlParams.get('id');
+        let user = null; try { user = JSON.parse(localStorage.getItem('user')); } catch(e) {}
+        if(!user || !productId) { document.body.innerHTML = "<h1 class='text-center mt-32 text-red-500 text-2xl font-black'>Access Denied. You do not own this book.</h1>"; throw new Error("Unauthorized"); }
+
+        let pdfDoc = null, pageNum = 1, pageIsRendering = false, pageNumIsPending = null;
+        const scale = 1.5, canvas = document.getElementById('pdf-render'), ctx = canvas.getContext('2d');
+
+        const renderPage = num => {
+            pageIsRendering = true;
+            pdfDoc.getPage(num).then(page => {
+                const viewport = page.getViewport({ scale });
+                canvas.height = viewport.height; canvas.width = viewport.width;
+                const renderCtx = { canvasContext: ctx, viewport };
+                page.render(renderCtx).promise.then(() => {
+                    pageIsRendering = false;
+                    if (pageNumIsPending !== null) { renderPage(pageNumIsPending); pageNumIsPending = null; }
+                });
+                document.getElementById('page-num').textContent = num;
+            });
+        };
+
+        const queueRenderPage = num => { if (pageIsRendering) { pageNumIsPending = num; } else { renderPage(num); } };
+        document.getElementById('prev-page').addEventListener('click', () => { if(pageNum <= 1) return; pageNum--; queueRenderPage(pageNum); });
+        document.getElementById('next-page').addEventListener('click', () => { if(pageNum >= pdfDoc.numPages) return; pageNum++; queueRenderPage(pageNum); });
+
+        fetch('/api/get-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: user.id, productId: productId }) })
+        .then(res => { 
+            if(!res.ok) throw new Error("Not Owned"); 
+            let wm = res.headers.get('X-Watermark-Text') || 'CONFIDENTIAL';
+            const wmText = `${wm} • ${user.email} (ID:${user.id})`;
+            let wmHtml = ''; for(let i=0; i<40; i++) wmHtml += `<div class="wm-text">${wmText}</div>`;
+            document.getElementById('watermarkArea').innerHTML = wmHtml;
+            return res.arrayBuffer(); 
+        })
+        .then(buffer => {
+            pdfjsLib.getDocument({ data: buffer }).promise.then(pdfDoc_ => {
+                pdfDoc = pdfDoc_; document.getElementById('page-count').textContent = pdfDoc.numPages; renderPage(pageNum);
+            });
+        }).catch(err => {
+            document.body.innerHTML = `<div class="flex flex-col items-center justify-center h-screen"><i class="fa-solid fa-lock text-6xl text-red-500 mb-4"></i><h1 class="text-2xl font-black text-white">Secure Access Denied</h1><p class="text-slate-400 mt-2">You must purchase this eBook to read it.</p></div>`;
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maintenance | NOVA E-LIBRARY</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #050b14; color: white; overflow: hidden; }
+        .blob-1 { position: absolute; top: -10%; left: -10%; width: 500px; height: 500px; background: #3b82f6; filter: blur(120px); opacity: 0.2; animation: pulse 4s infinite alternate; }
+        .blob-2 { position: absolute; bottom: -10%; right: -10%; width: 600px; height: 600px; background: #8b5cf6; filter: blur(120px); opacity: 0.2; animation: pulse 4s infinite alternate-reverse; }
+    </style>
+</head>
+<body class="h-screen flex justify-center items-center relative">
+    
+    <div class="blob-1"></div>
+    <div class="blob-2"></div>
+
+    <div class="relative z-10 text-center bg-slate-900/80 backdrop-blur-xl p-10 md:p-16 rounded-[40px] border border-slate-800 shadow-2xl max-w-lg mx-4">
+        <div class="w-24 h-24 bg-blue-900/30 text-blue-500 rounded-3xl flex items-center justify-center text-5xl mx-auto mb-8 shadow-inner border border-blue-500/20">
+            <i class="fa-solid fa-screwdriver-wrench animate-bounce"></i>
+        </div>
+        
+        <h1 class="text-4xl font-black mb-4 tracking-tight">System <span class="text-blue-500">Update</span></h1>
+        
+        <p class="text-slate-400 mb-8 text-base md:text-lg leading-relaxed">
+            NOVA E-LIBRARY is currently undergoing a scheduled upgrade. We are adding new premium manuscripts and improving security features.
+        </p>
+        
+        <div class="inline-block bg-blue-600/20 text-blue-400 px-8 py-4 rounded-full font-black tracking-widest text-xs uppercase border border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.2)]">
+            <i class="fa-solid fa-clock mr-2 animate-spin-slow"></i> We will be back shortly
+        </div>
+    </div>
+
+</body>
+</html>
